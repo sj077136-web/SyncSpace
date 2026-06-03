@@ -25,13 +25,12 @@ export default function Home() {
 
   // Check for existing session on mount
   useEffect(() => {
-    setMounted(true)
     const checkSession = async () => {
       try {
-        const res = await fetch('/api/auth/session')
-        const session = await res.json()
-        if (session?.user) {
-          setUser((session.user as any).id, session.user.name || 'User', session.user.email || '')
+        const res = await fetch('/api/auth/me')
+        const data = await res.json()
+        if (data?.user) {
+          setUser(data.user.id, data.user.name, data.user.email)
           setAuthenticated(true)
         }
       } catch (err) {
@@ -39,6 +38,8 @@ export default function Home() {
       }
     }
     checkSession()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true)
   }, [setUser, setAuthenticated])
 
   if (!mounted) {
@@ -167,9 +168,9 @@ export default function Home() {
               variant="ghost"
               size="sm"
               onClick={async () => {
-                const { signOut } = await import('next-auth/react')
+                document.cookie = 'syncspace-session=; path=/; max-age=0'
                 useCallStore.getState().setAuthenticated(false)
-                signOut({ redirect: false })
+                useCallStore.getState().leaveRoom()
               }}
             >
               Sign Out

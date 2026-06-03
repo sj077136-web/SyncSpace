@@ -7,7 +7,6 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useCallStore } from '@/store/call-store'
-import { signIn } from 'next-auth/react'
 import { toast } from '@/hooks/use-toast'
 
 export function AuthForm() {
@@ -15,37 +14,33 @@ export function AuthForm() {
   const setUser = useCallStore(s => s.setUser)
   const setAuthenticated = useCallStore(s => s.setAuthenticated)
 
-  // Login state
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
 
-  // Signup state
   const [signupName, setSignupName] = useState('')
   const [signupEmail, setSignupEmail] = useState('')
   const [signupPassword, setSignupPassword] = useState('')
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!loginEmail.trim() || !loginPassword.trim()) return
     setIsLoading(true)
 
     try {
-      const result = await signIn('credentials', {
-        email: loginEmail,
-        password: loginPassword,
-        redirect: false,
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
       })
 
-      if (result?.error) {
-        toast({ title: 'Login Failed', description: 'Invalid email or password', variant: 'destructive' })
-      } else if (result?.ok) {
-        // Fetch session
-        const res = await fetch('/api/auth/session')
-        const session = await res.json()
-        if (session?.user) {
-          setUser((session.user as any).id, session.user.name || 'User', session.user.email || '')
-          setAuthenticated(true)
-          toast({ title: 'Welcome back!', description: `Logged in as ${session.user.name}` })
-        }
+      const data = await res.json()
+
+      if (!res.ok) {
+        toast({ title: 'Login Failed', description: data.error || 'Invalid credentials', variant: 'destructive' })
+      } else {
+        setUser(data.id, data.name, data.email)
+        setAuthenticated(true)
+        toast({ title: 'Welcome back!', description: `Logged in as ${data.name}` })
       }
     } catch (err) {
       toast({ title: 'Error', description: 'Something went wrong', variant: 'destructive' })
@@ -56,34 +51,37 @@ export function AuthForm() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!signupName.trim() || !signupEmail.trim() || !signupPassword.trim()) return
     setIsLoading(true)
 
     try {
-      const res = await fetch('/api/auth/signup', {
+      // Create account
+      const signupRes = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: signupEmail, password: signupPassword, name: signupName })
+        body: JSON.stringify({ email: signupEmail, password: signupPassword, name: signupName }),
       })
 
-      const data = await res.json()
+      const signupData = await signupRes.json()
 
-      if (!res.ok) {
-        toast({ title: 'Signup Failed', description: data.error, variant: 'destructive' })
+      if (!signupRes.ok) {
+        toast({ title: 'Signup Failed', description: signupData.error, variant: 'destructive' })
       } else {
-        toast({ title: 'Account Created!', description: 'Please log in with your credentials' })
-        // Auto-login after signup
-        const result = await signIn('credentials', {
-          email: signupEmail,
-          password: signupPassword,
-          redirect: false,
+        // Auto-login
+        const loginRes = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: signupEmail, password: signupPassword }),
         })
-        if (result?.ok) {
-          const sessionRes = await fetch('/api/auth/session')
-          const session = await sessionRes.json()
-          if (session?.user) {
-            setUser((session.user as any).id, session.user.name || 'User', session.user.email || '')
-            setAuthenticated(true)
-          }
+
+        const loginData = await loginRes.json()
+
+        if (loginRes.ok) {
+          setUser(loginData.id, loginData.name, loginData.email)
+          setAuthenticated(true)
+          toast({ title: 'Account Created!', description: 'Welcome to SyncSpace!' })
+        } else {
+          toast({ title: 'Account Created', description: 'Please sign in with your credentials' })
         }
       }
     } catch (err) {
